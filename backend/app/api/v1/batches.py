@@ -1,13 +1,15 @@
 """Resume upload and batch progress (design doc §2 and §8)."""
 
 import uuid
+from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_embedder, get_file_store, get_session_factory
+from app.api.deps import get_embedder, get_file_store, get_session_factory, get_today
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -53,6 +55,7 @@ def upload_resumes(
     encoder: TextEncoder = Depends(get_embedder),
     sessions: SessionFactory = Depends(get_session_factory),
     settings: Settings = Depends(get_settings),
+    today: Callable[[], date] = Depends(get_today),
 ) -> BatchCreatedOut:
     limit = settings.max_file_size_bytes
     uploads = [
@@ -62,7 +65,7 @@ def upload_resumes(
     ]
     return start_batch(
         job_id, uploads, background, db=db, store=store, encoder=encoder,
-        sessions=sessions, settings=settings,
+        sessions=sessions, settings=settings, today=today,
     )  # fmt: skip
 
 
@@ -76,6 +79,7 @@ def start_batch(
     encoder: TextEncoder,
     sessions: SessionFactory,
     settings: Settings,
+    today: Callable[[], date],
 ) -> BatchCreatedOut:
     """Check and store the files, then parse them in the background (also used for samples)."""
     result = accept_batch(
@@ -86,7 +90,7 @@ def start_batch(
         max_file_bytes=settings.max_file_size_bytes,
         max_files=settings.max_batch_files,
     )
-    pipeline = Pipeline(sessions, store, encoder, region=settings.phone_default_region)
+    pipeline = Pipeline(sessions, store, encoder, region=settings.phone_default_region, today=today)
     background.add_task(pipeline.run_batch, result.batch.id, [r.id for r in result.resumes])
 
     return BatchCreatedOut(

@@ -1,13 +1,15 @@
 """Scoring, rankings, candidate detail, weights and export routes (design doc §8)."""
 
 import uuid
+from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_embedder
+from app.api.deps import get_embedder, get_today
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.repositories import rankings as ranking_repo
@@ -62,9 +64,10 @@ def run_match(
     body: Annotated[MatchRequest | None, Body()] = None,
     db: Session = Depends(get_db),
     encoder: TextEncoder = Depends(get_embedder),
+    today: Callable[[], date] = Depends(get_today),
 ) -> MatchRunOut:
     weights = body.weights.model_dump() if body and body.weights else None
-    scored = ranking_service.rescore(db, job_id, encoder, weights=weights)
+    scored = ranking_service.rescore(db, job_id, encoder, today=today(), weights=weights)
     return MatchRunOut(job_id=job_id, scored=scored, weights=get_job(db, job_id).scoring_weights)
 
 
@@ -79,8 +82,9 @@ def update_weights(
     body: Weights,
     db: Session = Depends(get_db),
     encoder: TextEncoder = Depends(get_embedder),
+    today: Callable[[], date] = Depends(get_today),
 ) -> WeightsOut:
-    scored = ranking_service.rescore(db, job_id, encoder, weights=body.model_dump())
+    scored = ranking_service.rescore(db, job_id, encoder, today=today(), weights=body.model_dump())
     return WeightsOut(job_id=job_id, weights=get_job(db, job_id).scoring_weights, scored=scored)
 
 

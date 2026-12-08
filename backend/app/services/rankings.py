@@ -34,15 +34,19 @@ def rescore(
     job_id: uuid.UUID,
     encoder: TextEncoder,
     *,
+    today: date,
     weights: dict[str, float] | None = None,
 ) -> int:
-    """Score every parsed resume of the job again (saving `weights` first). Commits."""
+    """Score every parsed resume of the job again (saving `weights` first). Commits.
+
+    `today` is what "Present" in a resume means.
+    """
     job = get_job(session, job_id)
     _lock_scoring(session, job_id)
     if weights is not None:
         job.scoring_weights = weights
         session.flush()
-    return score_job(session, job_id, encoder, today=date.today())
+    return score_job(session, job_id, encoder, today=today)
 
 
 # --- Ranking rows ---------------------------------------------------------------------------

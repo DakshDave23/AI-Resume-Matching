@@ -1,11 +1,13 @@
 """The jobs page's "Load sample data" button (design doc §9): the demo in one click."""
 
+from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_embedder, get_file_store, get_session_factory
+from app.api.deps import get_embedder, get_file_store, get_session_factory, get_today
 from app.api.v1.batches import start_batch
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
@@ -55,6 +57,7 @@ def load_sample_data(
     encoder: TextEncoder = Depends(get_embedder),
     sessions: SessionFactory = Depends(get_session_factory),
     settings: Settings = Depends(get_settings),
+    today: Callable[[], date] = Depends(get_today),
 ) -> BatchCreatedOut:
     jd, resumes = _sample_files(settings)
     job = job_service.create_job(
@@ -63,5 +66,5 @@ def load_sample_data(
     uploads = [Upload(p.name, p.read_bytes()) for p in resumes]
     return start_batch(
         job.id, uploads, background, db=db, store=store, encoder=encoder,
-        sessions=sessions, settings=settings,
+        sessions=sessions, settings=settings, today=today,
     )  # fmt: skip

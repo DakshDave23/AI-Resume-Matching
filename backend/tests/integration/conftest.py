@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_file_store, get_session_factory
+from app.api.deps import get_file_store, get_session_factory, get_today
 from app.core.database import get_database_status, get_db, get_engine
 from app.main import create_app
 from app.repositories.skills import upsert_taxonomy
@@ -21,6 +21,7 @@ from app.services.nlp.loader import ModelLoader
 from app.services.nlp.taxonomy import get_taxonomy
 from app.services.storage import FileStore
 from tests.fakes import FakeEncoder
+from tests.samples import AS_OF
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 NO_DATABASE = "Postgres is not reachable; start it with: docker compose up -d --wait db"
@@ -63,8 +64,13 @@ def db_session(migrated_engine: Engine) -> Iterator[Session]:
 
 
 def make_api_app(session: Session, loader: ModelLoader | None = None) -> FastAPI:
-    """The real app on the test's rolled-back session, with the fake encoder."""
+    """The real app on the test's rolled-back session, with the fake encoder.
+
+    "Present" in a resume means the samples' date (ground_truth.json's as_of), not the
+    real one, so scores don't drift with the calendar.
+    """
     app = create_app()
+    app.dependency_overrides[get_today] = lambda: lambda: AS_OF
 
     def request_session() -> Iterator[Session]:
         try:
@@ -82,8 +88,13 @@ def make_api_app(session: Session, loader: ModelLoader | None = None) -> FastAPI
 
 @pytest.fixture
 def seeded_session(db_session: Session) -> Session:
-    """The taxonomy inside the test's transaction: a fresh CI database has none."""
+    """The taxonomy inside the test's transaction: a fresh CI database has none.
+
+    Committed (only a savepoint, see db_session), or the rollback at the end of the
+    first request that doesn't commit would take it away again.
+    """
     upsert_taxonomy(db_session, get_taxonomy())
+    db_session.commit()
     return db_session
 
 

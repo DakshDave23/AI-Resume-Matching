@@ -4,6 +4,9 @@ Models are loaded once by the lifespan hook and kept on `app.state`; routes get
 them through these functions, so tests can swap in fakes.
 """
 
+from collections.abc import Callable
+from datetime import date
+
 from fastapi import Depends, Request
 
 from app.core.config import Settings, get_settings
@@ -47,3 +50,11 @@ def get_file_store(settings: Settings = Depends(get_settings)) -> FileStore:
 def get_session_factory() -> SessionFactory:
     """How background work opens its own sessions (the request's session is closed by then)."""
     return get_sessionmaker()
+
+
+def get_today() -> Callable[[], date]:
+    """What "Present" in a resume means when parsing and scoring: the current date.
+
+    Tests pin it to the samples' date, so their expected scores don't change with the calendar.
+    """
+    return date.today
